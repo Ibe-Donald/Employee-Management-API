@@ -24,7 +24,7 @@ public class EmployeePatchRequestDto {
     @Email(message = "A valid email is required")
     private String emailAddress;
 
-    private String department;
+    private Long departmentId;
 
     private String jobTitle;
 

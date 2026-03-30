@@ -29,8 +29,8 @@ public class EmployeeRequestDto {
     @Email(message = "A valid email is required")
     private String emailAddress;
 
-    @NotBlank(message = "Department is required")
-    private String department;
+    @NotNull(message = "Department ID is required")
+    private Long departmentId;
 
     @NotBlank(message = "Job title is required")
     private String jobTitle;

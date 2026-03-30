@@ -6,6 +6,9 @@ import com.chibuike.employee.dto.EmployeeResponseDto;
 import com.chibuike.employee.service.EmployeeService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -22,17 +25,24 @@ public class EmployeeController {
 
     // Register Employee
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public EmployeeResponseDto registerEmployee(@RequestBody @Valid EmployeeRequestDto dto){
         return employeeService.registeremployee(dto);
     }
 
-    // Get all employees with pagination
-    @GetMapping
-    public Page<EmployeeResponseDto> getAllEmployees(
-            @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int pageSize) {
 
-        return employeeService.fetchEmployees(pageNumber, pageSize);
+     //Unified Get All & Filter by Department
+     //Using Pageable allows: ?page=0&size=10&sort=firstName,asc
+
+    @GetMapping
+    public Page<EmployeeResponseDto> getEmployees(
+            @RequestParam(required = false) String dept,
+            @PageableDefault(size = 10) Pageable pageable) {
+
+        if (dept != null && !dept.isBlank()) {
+            return employeeService.getEmployeesByDepartment(dept, pageable);
+        }
+        return employeeService.fetchEmployees(pageable);
     }
 
     // Get employee by ID
@@ -46,7 +56,6 @@ public class EmployeeController {
     public EmployeeResponseDto updateEmployee(
             @PathVariable UUID id,
             @RequestBody @Valid EmployeeRequestDto dto) {
-
         return employeeService.updateEmployeeFull(id, dto);
     }
 
@@ -55,24 +64,13 @@ public class EmployeeController {
     public EmployeeResponseDto partialUpdateEmployee(
             @PathVariable UUID id,
             @RequestBody @Valid EmployeePatchRequestDto dto) {
-
         return employeeService.updateEmployeePartial(id, dto);
     }
 
     // Delete Employee
     @DeleteMapping("/{id}")
-    public String deleteEmployee(@PathVariable UUID id){
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteEmployee(@PathVariable UUID id){
         employeeService.deleteEmployee(id);
-        return "Employee deleted successfully";
-    }
-
-    // Filter Employee by Department
-    @GetMapping("/department")
-    public Page<EmployeeResponseDto> getEmployeeByDepartment(
-            @RequestParam String department,
-            @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int pageSize) {
-
-        return employeeService.getEmployeeByDepartment(department, pageNumber, pageSize);
     }
 }

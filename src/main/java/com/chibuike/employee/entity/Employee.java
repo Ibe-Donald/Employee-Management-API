@@ -4,6 +4,7 @@ import com.chibuike.employee.status.*;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import lombok.Data;
+import lombok.ToString;
 
 import java.util.UUID;
 
@@ -33,8 +34,10 @@ public class Employee {
     @Email(message = "Email address should be valid")
     private String emailAddress;
 
-    @Column(nullable = false)
-    private String department;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    @ToString.Exclude
+    private Department department;
 
     @Column(nullable = false)
     private String jobTitle;

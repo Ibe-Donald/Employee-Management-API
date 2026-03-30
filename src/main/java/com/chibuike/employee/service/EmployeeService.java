@@ -4,37 +4,44 @@ import com.chibuike.employee.dto.EmployeeRequestDto;
 import com.chibuike.employee.dto.EmployeeResponseDto;
 import com.chibuike.employee.dto.EmployeePatchRequestDto;
 import com.chibuike.employee.entity.Employee;
+import com.chibuike.employee.entity.Department; // New Entity
 import com.chibuike.employee.exception.EmployeeEmailException;
 import com.chibuike.employee.exception.ResourceNotFoundException;
 import com.chibuike.employee.repository.EmployeeRepository;
+import com.chibuike.employee.repository.DepartmentRepository; // New Repository
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
+    private final DepartmentRepository departmentRepository;
 
-    public EmployeeService(EmployeeRepository employeeRepository){
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository) {
         this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
     }
 
-    // -- CONVERT ENTITY TO DTO --
-    private EmployeeResponseDto convertToDto(Employee employee){
+    // CONVERT ENTITY TO DTO
+    private EmployeeResponseDto convertToDto(Employee employee) {
         EmployeeResponseDto dto = new EmployeeResponseDto();
         dto.setEmployeeId(employee.getEmployeeId());
         dto.setFirstName(employee.getFirstName());
         dto.setLastName(employee.getLastName());
         dto.setEmailAddress(employee.getEmailAddress());
-        dto.setDepartment(employee.getDepartment());
+        dto.setDepartment(String.valueOf(employee.getDepartment()));
+
+        // Map the department name from the related Department entity
+        if (employee.getDepartment() != null) {
+            dto.setDepartment(employee.getDepartment().getName());
+        }
+
         dto.setJobTitle(employee.getJobTitle());
         dto.setPhoneNumber(employee.getPhoneNumber());
         dto.setGender(employee.getGender());
@@ -42,12 +49,16 @@ public class EmployeeService {
         return dto;
     }
 
-    // -- REGISTER EMPLOYEE --
+    //REGISTER EMPLOYEE
+    @Transactional
     public EmployeeResponseDto registeremployee(EmployeeRequestDto dto) {
-
-        if(employeeRepository.existsByemailAddress(dto.getEmailAddress())){
+        if (employeeRepository.existsByEmailAddress(dto.getEmailAddress())) {
             throw new EmployeeEmailException("This Employee email is already registered");
         }
+
+        // Find the Department entity by ID
+        Department department = departmentRepository.findById(dto.getDepartmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Department ID " + dto.getDepartmentId() + " not found"));
 
         Employee employee = new Employee();
         employee.setFirstName(dto.getFirstName());
@@ -55,91 +66,85 @@ public class EmployeeService {
         employee.setPhoneNumber(dto.getPhoneNumber());
         employee.setGender(dto.getGender());
         employee.setEmailAddress(dto.getEmailAddress());
-        employee.setDepartment(dto.getDepartment());
         employee.setJobTitle(dto.getJobTitle());
         employee.setRank(dto.getRank());
 
-        Employee savedEmployee = employeeRepository.save(employee);
+        // Link the relationship
+        employee.setDepartment(department);
 
+        Employee savedEmployee = employeeRepository.save(employee);
         return convertToDto(savedEmployee);
     }
 
-    // -- GET ALL EMPLOYEES --
-    public Page<EmployeeResponseDto> fetchEmployees(int pageNumber, int pageSize){
-
-        Pageable pageable = PageRequest.of(pageNumber, pageSize);
-        Page<Employee> employees = employeeRepository.findAll(pageable);
-
-        List<EmployeeResponseDto> dtoList = employees.stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
-
-        return new PageImpl<>(dtoList, pageable, employees.getTotalElements());
+    //GET ALL EMPLOYEES (Handles Pagination & Sorting automatically)
+    public Page<EmployeeResponseDto> fetchEmployees(Pageable pageable) {
+        // Pageable contains page, size, and sort (e.g. ?sort=lastName,asc)
+        return employeeRepository.findAll(pageable)
+                .map(this::convertToDto);
     }
 
-    // -- GET EMPLOYEE BY ID --
-    public EmployeeResponseDto getUserbyId(UUID id){
-        Employee employee = employeeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Employee with " + id + " not found in the DB"));
+    //FILTER BY DEPARTMENT NAME (Handles Pagination & Sorting)
+    public Page<EmployeeResponseDto> getEmployeesByDepartment(String deptName, Pageable pageable) {
+        return employeeRepository.findByDepartmentName(deptName, pageable)
+                .map(this::convertToDto);
+    }
 
+    //GET EMPLOYEE BY ID
+    public EmployeeResponseDto getUserbyId(UUID id) {
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee with " + id + " not found"));
         return convertToDto(employee);
     }
 
-    // -- FILTER EMPLOYEES BY DEPARTMENT --
-    public Page<EmployeeResponseDto> getEmployeeByDepartment(String department, int pageNumber, int pageSize){
-        Pageable pageable = PageRequest.of(pageNumber, pageSize);
-        Page<Employee> employees = employeeRepository.findByDepartment(department, pageable);
-
-        List<EmployeeResponseDto> dtoList = employees.stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
-
-        return new PageImpl<>(dtoList, pageable, employees.getTotalElements());
-    }
-
-    // -- FULL UPDATE --
-    public EmployeeResponseDto updateEmployeeFull(UUID id, EmployeeRequestDto dto){
+    //FULL UPDATE
+    @Transactional
+    public EmployeeResponseDto updateEmployeeFull(UUID id, EmployeeRequestDto dto) {
         Employee existingEmployee = employeeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Employee with " + id + " not found in the DB"));
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+
+        Department department = departmentRepository.findById(dto.getDepartmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
 
         existingEmployee.setFirstName(dto.getFirstName());
         existingEmployee.setLastName(dto.getLastName());
         existingEmployee.setGender(dto.getGender());
         existingEmployee.setPhoneNumber(dto.getPhoneNumber());
         existingEmployee.setEmailAddress(dto.getEmailAddress());
-        existingEmployee.setDepartment(dto.getDepartment());
         existingEmployee.setJobTitle(dto.getJobTitle());
         existingEmployee.setRank(dto.getRank());
+        existingEmployee.setDepartment(department);
 
-        Employee updatedEmployee = employeeRepository.save(existingEmployee);
-
-        return convertToDto(updatedEmployee);
+        return convertToDto(employeeRepository.save(existingEmployee));
     }
 
-    // -- PARTIAL UPDATE --
-    public EmployeeResponseDto updateEmployeePartial(UUID id, EmployeePatchRequestDto dto){
+    //PARTIAL UPDATE
+    @Transactional
+    public EmployeeResponseDto updateEmployeePartial(UUID id, EmployeePatchRequestDto dto) {
         Employee existingEmployee = employeeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Employee with " + id + " not found in the DB"));
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
 
-        if(dto.getFirstName() != null) existingEmployee.setFirstName(dto.getFirstName());
-        if(dto.getLastName() != null) existingEmployee.setLastName(dto.getLastName());
-        if(dto.getEmailAddress() != null) existingEmployee.setEmailAddress(dto.getEmailAddress());
-        if(dto.getPhoneNumber() != null) existingEmployee.setPhoneNumber(dto.getPhoneNumber());
-        if(dto.getDepartment() != null) existingEmployee.setDepartment(dto.getDepartment());
-        if(dto.getGender() != null) existingEmployee.setGender(dto.getGender());
-        if(dto.getJobTitle() != null) existingEmployee.setJobTitle(dto.getJobTitle());
+        if (dto.getFirstName() != null) existingEmployee.setFirstName(dto.getFirstName());
+        if (dto.getLastName() != null) existingEmployee.setLastName(dto.getLastName());
+        if (dto.getEmailAddress() != null) existingEmployee.setEmailAddress(dto.getEmailAddress());
+        if (dto.getPhoneNumber() != null) existingEmployee.setPhoneNumber(dto.getPhoneNumber());
+        if (dto.getJobTitle() != null) existingEmployee.setJobTitle(dto.getJobTitle());
 
-        Employee updatedEmployee = employeeRepository.save(existingEmployee);
+        // Special handling for Department ID in partial update
+        if (dto.getDepartmentId() != null) {
+            Department department = departmentRepository.findById(dto.getDepartmentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
+            existingEmployee.setDepartment(department);
+        }
 
-        return convertToDto(updatedEmployee);
+        return convertToDto(employeeRepository.save(existingEmployee));
     }
 
-    // -- DELETE EMPLOYEE --
-    public void deleteEmployee(UUID id){
-        Employee employee = employeeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Employee with " + id + " not found in the DB"));
-        employeeRepository.delete(employee);
+    //DELETE EMPLOYEE
+    @Transactional
+    public void deleteEmployee(UUID id) {
+        if (!employeeRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Employee not found");
+        }
+        employeeRepository.deleteById(id);
     }
-
-
 }

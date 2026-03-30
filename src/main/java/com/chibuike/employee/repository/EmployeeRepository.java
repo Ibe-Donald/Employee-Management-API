@@ -6,12 +6,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import com.chibuike.employee.entity.Employee;
 
-import java.util.List;
 import java.util.UUID;
 
 public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
 
-    boolean existsByemailAddress(@NotBlank(message = "Email address is required") String emailAddress);
+    boolean existsByEmailAddress(@NotBlank(message = "Email address is required") String emailAddress);
 
-    Page<Employee> findByDepartment(String department, Pageable pageable);
+    Page<Employee> findByDepartmentName(String name, Pageable pageable);
 }
